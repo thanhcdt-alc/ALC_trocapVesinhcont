@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theo dõi thanh toán trợ cấp vệ sinh container</title>
+<!-- SheetJS 0.20.3 (bản đã vá); nếu CDN lỗi thì dùng bản dự phòng trong lib/ -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script>window.XLSX || document.write('<script src="lib/xlsx.full.min.js"><\/script>')</script>
+<script src="app.js"></script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f6f6f4; --surface:#ffffff; --surface-2:#f0f0ed; --border:#e2e2dd;
+  --text:#191919; --text-2:#666666; --text-3:#8a8a8a;
+  --s-paid:#257de0; --s-appr:#f47230; --s-entr:#b8b8b2;
+  --crit:#d03b3b; --crit-bg:#fdecec; --ser:#c25e00; --ser-bg:#fff1e3;
+  --warn:#9a7300; --warn-bg:#fdf6dc; --info:#2370cd; --info-bg:#e8f1fc;
+  --accent:#1b64be;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --bg:#121212; --surface:#1c1c1c; --surface-2:#262626; --border:#333;
+  --text:#efefef; --text-2:#a8a8a8; --text-3:#7c7c7c;
+  --s-paid:#338ced; --s-appr:#e76624; --s-entr:#5c5c58;
+  --crit:#ff7b7b; --crit-bg:#3a1c1c; --ser:#ffa860; --ser-bg:#3a2717;
+  --warn:#e8c25a; --warn-bg:#352c12; --info:#7fb5f5; --info-bg:#172a42; --accent:#6aabf1;
+}}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.45}
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:16px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;font-weight:650}
+header .sub{color:var(--text-2);font-size:12.5px}
+header .spacer{display:none}
+header>div:first-child{flex:1;min-width:0}
+header .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{border:1px solid var(--border);background:var(--surface);color:var(--text);padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit;font-size:13px}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+main{max-width:1320px;margin:0 auto;padding:20px 24px 60px}
+nav.tabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+nav.tabs button{background:none;border:0;padding:10px 14px;font:inherit;color:var(--text-2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+nav.tabs button.on{color:var(--text);border-color:var(--accent);font-weight:600}
+nav.tabs .pill{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--crit-bg);color:var(--crit);font-size:11.5px;margin-left:6px;font-weight:600}
+.grid{display:grid;gap:12px}
+.kpis{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.kpi .lbl{color:var(--text-2);font-size:12.5px}
+.kpi .val{font-size:26px;font-weight:650;margin:2px 0;font-variant-numeric:tabular-nums}
+.kpi .val small{font-size:14px;font-weight:500;color:var(--text-2)}
+.kpi .note{color:var(--text-3);font-size:12px}
+.kpi .bar{height:6px;border-radius:3px;background:var(--surface-2);margin-top:8px;overflow:hidden;display:flex;gap:2px}
+.kpi .bar span{display:block;height:100%}
+h2{font-size:15px;margin:22px 0 10px;font-weight:650}
+.charts{grid-template-columns:repeat(auto-fit,minmax(400px,1fr))}
+.chart h3{font-size:13.5px;margin:0 0 2px;font-weight:600}
+.chart .desc{color:var(--text-3);font-size:12px;margin-bottom:10px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--text-2);margin-bottom:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.hbar{display:grid;grid-template-columns:minmax(110px,170px) 1fr 74px;align-items:center;gap:8px;margin:5px 0;font-size:12.5px}
+.hbar .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.hbar .track{display:flex;gap:2px;height:16px;cursor:default}
+.hbar .track span{height:100%;min-width:0}
+.hbar .track span:last-child{border-radius:0 4px 4px 0}
+.hbar .num{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-2)}
+.vbars{display:flex;align-items:flex-end;gap:10px;height:180px;padding-top:10px;border-bottom:1px solid var(--border)}
+.vbars .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;height:100%;position:relative;cursor:default}
+.vbars .col span{width:100%}
+.vbars .col span:first-child{border-radius:4px 4px 0 0}
+.vbars .col .top{position:absolute;top:-4px;left:0;right:0;text-align:center;font-size:11px;color:var(--text-2);transform:translateY(-100%)}
+.vlabels{display:flex;gap:10px;font-size:11.5px;color:var(--text-2);margin-top:4px}
+.vlabels div{flex:1;text-align:center}
+#tip{position:fixed;pointer-events:none;background:var(--text);color:var(--surface);padding:7px 10px;border-radius:7px;font-size:12px;z-index:50;display:none;max-width:280px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.filters select,.filters input{font:inherit;font-size:13px;padding:6px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)}
+.filters input{min-width:220px}
+.filters input[type=checkbox]{min-width:0;padding:0}
+.filters label{font-size:13px;color:var(--text-2);display:flex;align-items:center;gap:5px}
+.tbl-wrap{overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--surface);max-height:640px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap;vertical-align:top}
+th{position:sticky;top:0;background:var(--surface-2);font-weight:600;cursor:pointer;user-select:none;z-index:1}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.err-critical td:first-child{box-shadow:inset 3px 0 var(--crit)}
+tr.err-serious td:first-child{box-shadow:inset 3px 0 var(--ser)}
+tr.err-warning td:first-child{box-shadow:inset 3px 0 var(--warn)}
+tbody tr:hover{background:var(--surface-2)}
+td.wrap{white-space:normal;min-width:280px}
+.st{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11.5px;font-weight:600}
+.st-paid{background:var(--info-bg);color:var(--info)}
+.st-appr{background:var(--ser-bg);color:var(--ser)}
+.st-entr{background:var(--surface-2);color:var(--text-2)}
+.sev{display:inline-flex;gap:4px;align-items:center;padding:1px 8px;border-radius:10px;font-size:11.5px;font-weight:600}
+.sev-critical{background:var(--crit-bg);color:var(--crit)}
+.sev-serious{background:var(--ser-bg);color:var(--ser)}
+.sev-warning{background:var(--warn-bg);color:var(--warn)}
+.sev-info{background:var(--info-bg);color:var(--info)}
+.neg{color:var(--crit);font-weight:600}
+.empty{color:var(--text-3)}
+.rules{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.rule{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rule.on{outline:2px solid var(--accent)}
+.rule b{font-size:22px;font-variant-numeric:tabular-nums}
+.muted{color:var(--text-2)}
+.hidden{display:none!important}
+.drop{outline:3px dashed var(--accent);outline-offset:-8px;background:var(--info-bg)}
+.banner{display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:10px;margin-bottom:14px;font-size:13.5px}
+.banner.info{background:var(--info-bg);color:var(--info)}
+.banner.warn{background:var(--warn-bg);color:var(--warn)}
+.banner.err{background:var(--crit-bg);color:var(--crit)}
+.banner .btn{margin-left:auto}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:60px 16px;z-index:40;overflow:auto}
+.modal{background:var(--surface);border-radius:14px;width:100%;max-width:560px;padding:20px 22px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.modal.wide{max-width:1000px}
+#tblHist td:nth-child(3){white-space:normal;word-break:break-all;min-width:180px}
+.modal h3{margin:0 0 4px;font-size:16px}
+.modal .muted{font-size:12.5px;margin-bottom:14px}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;font-size:13px}
+.field input{font:inherit;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.preview{background:var(--surface-2);border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+.msg{font-size:13px;margin-top:8px}
+.msg.err{color:var(--crit)} .msg.ok{color:var(--info)}
+.tag-cur{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--info-bg);color:var(--info);font-size:11.5px;font-weight:600}
+footer{color:var(--text-3);font-size:12px;margin-top:24px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Theo dõi thanh toán trợ cấp vệ sinh container</h1>
+    <div class="sub" id="srcInfo"></div>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn primary" id="btnUpload">⬆ Cập nhật dữ liệu</button>
+  <button class="btn" id="btnHistory">🕘 Lịch sử</button>
+  <a class="btn" id="btnDownload" href="data/latest.xlsx" style="text-decoration:none">⬇ File gốc</a>
+  <button class="btn" id="btnExport">⬇ Xuất lỗi (CSV)</button>
+</header>
+
+<main>
+  <div id="banner"></div>
+  <nav class="tabs">
+    <button data-tab="overview" class="on">Tổng quan</button>
+    <button data-tab="errors">Lỗi dữ liệu <span class="pill" id="errPill">0</span></button>
+    <button data-tab="list">Danh sách đề nghị</button>
+  </nav>
+
+  <!-- TỔNG QUAN -->
+  <section id="tab-overview">
+    <div class="grid kpis" id="kpis"></div>
+    <h2>Phân tích</h2>
+    <div class="grid charts">
+      <div class="card chart"><h3>Số tiền theo trạng thái & tuyến</h3><div class="desc">Tổng số tiền đề nghị (dương), tách theo trạng thái thanh toán</div><div class="legend" id="lg1"></div><div id="chManifest"></div></div>
+      <div class="card chart"><h3>Số tiền theo nhân viên nhập liệu</h3><div class="desc">Số ĐN và số tiền mỗi người phụ trách</div><div class="legend" id="lg2"></div><div id="chNV"></div></div>
+      <div class="card chart"><h3>Đề nghị theo năm của kỳ thanh toán</h3><div class="desc">Năm của "Đến ngày" — cho thấy lượng đề nghị tồn đọng từ các năm trước</div><div class="legend" id="lg3"></div><div id="chYear"></div></div>
+      <div class="card chart"><h3>Lỗi dữ liệu theo mức độ</h3><div class="desc">Số lượng phát hiện theo từng quy tắc kiểm tra</div><div id="chErr"></div></div>
+    </div>
+  </section>
+
+  <!-- LỖI -->
+  <section id="tab-errors" class="hidden">
+    <div class="grid rules" id="ruleCards"></div>
+    <h2 id="errTitle">Chi tiết lỗi</h2>
+    <div class="filters">
+      <select id="fSev"><option value="">Mọi mức độ</option></select>
+      <button class="btn" id="clearRule">Bỏ lọc quy tắc</button>
+    </div>
+    <div class="tbl-wrap"><table id="tblErr"></table></div>
+  </section>
+
+  <!-- DANH SÁCH -->
+  <section id="tab-list" class="hidden">
+    <div class="filters">
+      <input id="q" placeholder="Tìm Số ĐN, tuyến, nhân viên, ghi chú…">
+      <select id="fStatus"><option value="">Mọi trạng thái</option></select>
+      <select id="fMan"><option value="">Mọi tuyến</option></select>
+      <select id="fNV"><option value="">Mọi nhân viên</option></select>
+      <label><input type="checkbox" id="fErr"> Chỉ dòng có lỗi</label>
+      <span class="muted" id="listCount"></span>
+    </div>
+    <div class="tbl-wrap"><table id="tblList"></table></div>
+  </section>
+
+  <footer id="foot"></footer>
+</main>
+<div id="tip"></div>
+
+<!-- Hộp thoại cập nhật dữ liệu -->
+<div class="overlay hidden" id="dlgUpload">
+  <div class="modal">
+    <h3>Cập nhật dữ liệu chung</h3>
+    <div class="muted">Trang web đọc file <code>data/latest.xlsx</code> trong kho GitHub. Thay file đó là mọi người thấy dữ liệu mới (sau khoảng 1–2 phút). Cần tài khoản GitHub có quyền ghi vào kho.</div>
+    <div class="field"><label><b>Bước 1.</b> Chọn file Excel vừa xuất từ hệ thống để kiểm tra</label><input type="file" id="upFile" accept=".xlsx,.xls"></div>
+    <div class="preview hidden" id="upPreview"></div>
+    <div class="actions" style="justify-content:flex-start;flex-wrap:wrap">
+      <button class="btn" id="upView" disabled>👁 Xem thử trên trang (chỉ máy này)</button>
+      <button class="btn" id="upSave" disabled>⬇ <b>Bước 2.</b> Lưu thành latest.xlsx</button>
+      <a class="btn primary" id="upGo" target="_blank" rel="noopener" style="text-decoration:none">⬆ <b>Bước 3.</b> Mở trang tải lên GitHub</a>
+    </div>
+    <div class="msg muted" style="margin-top:10px">Ở bước 3: kéo file <b>latest.xlsx</b> vừa lưu vào trang GitHub → ghi chú (VD: "Cập nhật 10/12 – Kế toán A") → bấm <b>Commit changes</b>. GitHub tự giữ lịch sử mọi lần cập nhật.</div>
+    <div class="actions"><button class="btn" data-close>Đóng</button></div>
+  </div>
+</div>
+
+<!-- Hộp thoại lịch sử -->
+<div class="overlay hidden" id="dlgHistory">
+  <div class="modal wide">
+    <h3>Lịch sử cập nhật dữ liệu</h3>
+    <div class="muted">Lấy từ lịch sử commit của <code>data/latest.xlsx</code> trên GitHub. "Xem" chỉ mở bản đó trên máy anh/chị. Muốn khôi phục: tải bản đó về rồi cập nhật lại như bình thường.</div>
+    <div class="tbl-wrap" style="max-height:420px"><table id="tblHist"></table></div>
+    <div class="msg" id="histMsg"></div>
+    <div class="actions"><button class="btn" data-close>Đóng</button></div>
+  </div>
+</div>
+
+<script>
+
+let STATE = { recs: [], issues: [], stats: null, src: '', ruleFilter: '', sortList: { k: 'soDN', d: -1 } };
+const $ = id => document.getElementById(id);
+const STATUS_CLS = { 'Đã Thanh toán': 'st-paid', 'Đã duyệt': 'st-appr', 'Nhập máy': 'st-entr' };
+const SERIES = [['paid', 'Đã thanh toán', 'var(--s-paid)'], ['approved', 'Đã duyệt (chờ chi)', 'var(--s-appr)'], ['entered', 'Nhập máy', 'var(--s-entr)']];
+
+// ---------- Tooltip ----------
+const tip = $('tip');
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { tip.style.display = 'none'; return; }
+  tip.innerHTML = t.dataset.tip; tip.style.display = 'block';
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+});
+
+// ---------- Nạp dữ liệu ----------
+function load(header, rows, src) {
+  const recs = normalize(header, rows);
+  const { issues } = validate(recs);
+  const byRec = new Map();
+  issues.forEach(i => { if (i.rec) (byRec.get(i.rec) || byRec.set(i.rec, []).get(i.rec)).push(i); });
+  recs.forEach(r => { r._issues = byRec.get(r) || []; r._worst = r._issues.reduce((w, i) => SEV[i.sev].rank < SEV[w]?.rank ? i.sev : w, r._issues[0]?.sev); });
+  STATE = { ...STATE, recs, issues, stats: computeStats(recs), src, ruleFilter: '' };
+  $('srcInfo').textContent = src;
+  fillSelect('fStatus', [...new Set(recs.map(r => r.status))]);
+  fillSelect('fMan', [...new Set(recs.map(r => r.manifest))]);
+  fillSelect('fNV', [...new Set(recs.map(r => r.nv))].sort());
+  fillSelect('fSev', Object.keys(SEV).filter(s => issues.some(i => i.sev === s)), s => SEV[s].label);
+  renderAll();
+}
+function fillSelect(id, vals, lbl = v => v) {
+  const el = $(id), first = el.options[0].outerHTML;
+  el.innerHTML = first + vals.map(v => `<option value="${esc(v)}">${esc(lbl(v))}</option>`).join('');
+}
+
+// ---------- Cấu hình GitHub (tự nhận từ địa chỉ <owner>.github.io/<repo>/) ----------
+const GH = (() => {
+  const owner = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'cdt-analytics';
+  const repo = location.hostname.endsWith('.github.io') ? (location.pathname.split('/')[1] || 'ALC_trocapVesinhcont') : 'ALC_trocapVesinhcont';
+  return { owner, repo, branch: 'main', path: 'data/latest.xlsx' };
+})();
+const DATA_URL = 'data/latest.xlsx';
+const ghApi = `https://api.github.com/repos/${GH.owner}/${GH.repo}`;
+const rawUrl = sha => `https://raw.githubusercontent.com/${GH.owner}/${GH.repo}/${sha}/${GH.path}`;
+
+// ---------- Đọc Excel ----------
+function parseWorkbook(buf) {
+  if (typeof XLSX === 'undefined') throw new Error('Không tải được thư viện đọc Excel.');
+  const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+  return { header: aoa[0] || [], rows: aoa.slice(1) };
+}
+async function getBuf(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`Không tải được dữ liệu (${r.status}) — kiểm tra file ${GH.path} có trong kho chưa.`);
+  return r.arrayBuffer();
+}
+async function getJson(url) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(`GitHub API ${r.status}${r.status === 403 ? ' (vượt giới hạn 60 lượt/giờ, thử lại sau)' : ''}`); return r.json(); }
+const commitInfo = c => ({ sha: c.sha, by: c.commit.author.name, at: new Date(c.commit.author.date), msg: c.commit.message.split('\n')[0] });
+
+// ---------- Nạp dữ liệu chung ----------
+let CURRENT_SHA = null, VIEWING = false;
+function showBanner(html, kind) { $('banner').innerHTML = html ? `<div class="banner ${kind}">${html}</div>` : ''; }
+function loadBuf(buf, label) { const { header, rows } = parseWorkbook(buf); load(header, rows, `${label} · ${normalize(header, rows).length} đề nghị`); }
+
+async function loadCurrent() {
+  try {
+    loadBuf(await getBuf(DATA_URL + '?v=' + Date.now()), 'Dữ liệu chung');
+    VIEWING = false; showBanner('', '');
+    $('btnDownload').href = DATA_URL;
+    // Ai cập nhật lần cuối (không bắt buộc — lỗi API thì bỏ qua)
+    try {
+      const [c] = await getJson(`${ghApi}/commits?path=${GH.path}&per_page=1`);
+      if (c) { const i = commitInfo(c); CURRENT_SHA = i.sha;
+        $('srcInfo').textContent += ` · cập nhật bởi ${i.by} lúc ${fmtDateTime(i.at)}${i.msg ? ' · ' + i.msg : ''}`; }
+    } catch {}
+  } catch (err) { showBanner(`<span>⚠ ${esc(err.message)}</span>`, 'err'); $('srcInfo').textContent = 'Chưa có dữ liệu'; }
+}
+
+// Kiểm tra bản mới mỗi 5 phút (tiết kiệm lượt gọi GitHub API)
+setInterval(async () => {
+  if (VIEWING || !CURRENT_SHA) return;
+  try { const [c] = await getJson(`${ghApi}/commits?path=${GH.path}&per_page=1`);
+    if (c && c.sha !== CURRENT_SHA) { const i = commitInfo(c);
+      showBanner(`<span>🔄 Có dữ liệu mới (${esc(i.by)}, ${fmtDateTime(i.at)})</span><button class="btn" onclick="loadCurrent()">Tải lại</button>`, 'info'); } } catch {}
+}, 300000);
+
+// ---------- Hộp thoại ----------
+function openDlg(id) { $(id).classList.remove('hidden'); }
+function closeDlg(id) { $(id).classList.add('hidden'); }
+document.querySelectorAll('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o || e.target.hasAttribute('data-close')) closeDlg(o.id); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.overlay').forEach(o => closeDlg(o.id)); });
+
+// ---------- Cập nhật dữ liệu ----------
+let UP_FILE = null, UP_BUF = null;
+$('upGo').href = `https://github.com/${GH.owner}/${GH.repo}/upload/${GH.branch}/data`;
+$('btnUpload').onclick = () => openUpload();
+function openUpload(file) {
+  UP_FILE = UP_BUF = null; $('upFile').value = ''; $('upPreview').classList.add('hidden');
+  $('upView').disabled = $('upSave').disabled = true; openDlg('dlgUpload');
+  if (file) previewFile(file);
+}
+$('upFile').onchange = e => e.target.files[0] && previewFile(e.target.files[0]);
+async function previewFile(f) {
+  UP_FILE = UP_BUF = null; $('upView').disabled = $('upSave').disabled = true;
+  const pv = $('upPreview'); pv.classList.remove('hidden');
+  try {
+    const buf = await f.arrayBuffer();
+    const { header, rows } = parseWorkbook(buf);
+    const recs = normalize(header, rows);
+    if (!recs.length) throw new Error('Không tìm thấy dòng đề nghị nào — có đúng file "DS Đề nghị thanh toán" không?');
+    const miss = ['Tên Manifest', 'Tình trạng', 'Số ĐN', 'Số tiền'].filter(n => !header.map(x => String(x).trim()).includes(n));
+    const { issues } = validate(recs); const so = recs.map(r => r.soDN);
+    pv.innerHTML = `✅ <b>${esc(f.name)}</b><br>${recs.length} đề nghị (Số ĐN ${Math.min(...so)} – ${Math.max(...so)}) · ${issues.filter(i => i.sev === 'critical').length} lỗi nghiêm trọng · ${issues.length} phát hiện` +
+      (miss.length ? `<br>⚠ Thiếu cột: ${miss.map(esc).join(', ')} — kiểm tra lại file.` : '');
+    UP_FILE = f; UP_BUF = buf; $('upView').disabled = $('upSave').disabled = false;
+  } catch (err) { pv.innerHTML = '❌ ' + esc(err.message); }
+}
+$('upView').onclick = () => {
+  loadBuf(UP_BUF, 'Xem thử (chưa cập nhật): ' + UP_FILE.name); VIEWING = true; closeDlg('dlgUpload');
+  showBanner(`<span>👁 Đang xem thử file trên máy anh/chị — mọi người chưa thấy bản này.</span><button class="btn" onclick="loadCurrent()">Quay về bản chung</button>`, 'warn');
+};
+$('upSave').onclick = () => {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([UP_BUF])), download: 'latest.xlsx' });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+document.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drop'); e.dataTransfer.files[0] && openUpload(e.dataTransfer.files[0]); });
+
+// ---------- Lịch sử (từ GitHub) ----------
+$('btnHistory').onclick = async () => {
+  openDlg('dlgHistory'); $('histMsg').textContent = '';
+  $('tblHist').innerHTML = '<tbody><tr><td>Đang tải…</td></tr></tbody>';
+  try {
+    const items = (await getJson(`${ghApi}/commits?path=${GH.path}&per_page=30`)).map(commitInfo);
+    $('tblHist').innerHTML = `<thead><tr><th>Thời gian</th><th>Người cập nhật</th><th>Ghi chú</th><th></th></tr></thead><tbody>${
+      items.map((c, i) => `<tr><td>${fmtDateTime(c.at)}</td><td>${esc(c.by)}</td><td class="wrap" style="min-width:200px">${esc(c.msg)}</td><td>${
+        i === 0 ? '<span class="tag-cur">Bản chung</span> ' : `<button class="btn" onclick="viewOld('${c.sha}','${esc(fmtDateTime(c.at))}')">Xem</button> `}<a class="btn" style="text-decoration:none" href="${rawUrl(c.sha)}" download="latest.xlsx">⬇ Tải</a></td></tr>`).join('')
+      || '<tr><td colspan="4" class="empty">Chưa có lịch sử</td></tr>'}</tbody>`;
+  } catch (err) { $('tblHist').innerHTML = ''; $('histMsg').className = 'msg err'; $('histMsg').textContent = 'Không lấy được lịch sử: ' + err.message; }
+};
+async function viewOld(sha, when) {
+  try {
+    loadBuf(await getBuf(rawUrl(sha)), `Đang xem bản cũ (${when})`); VIEWING = true; closeDlg('dlgHistory');
+    $('btnDownload').href = rawUrl(sha);
+    showBanner(`<span>👁 Đang xem bản ngày ${esc(when)}, chỉ trên máy này.</span><button class="btn" onclick="loadCurrent()">Quay về bản chung</button>`, 'warn');
+  } catch (err) { $('histMsg').className = 'msg err'; $('histMsg').textContent = err.message; }
+}
+
+// ---------- Tabs ----------
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t) {
+  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  ['overview', 'errors', 'list'].forEach(x => $('tab-' + x).classList.toggle('hidden', x !== t));
+}
+
+// ---------- Render ----------
+function renderAll() { renderKPIs(); renderCharts(); renderRules(); renderErrors(); renderList();
+  const nErr = STATE.issues.filter(i => i.sev !== 'info').length;
+  $('errPill').textContent = nErr;
+  $('foot').innerHTML = `Quy tắc: đơn giá ước tính ${Object.entries(CONFIG.donGia).map(([k, v]) => `${esc(k)} = ${fmtMoney(v)} đ/cont`).join('; ')} · kỳ chuẩn ${CONFIG.kyChuanNgay} ngày · cảnh báo kỳ &gt; ${CONFIG.kyToiDaNgay} ngày · đề nghị trễ &gt; ${CONFIG.treDeNghiNgay} ngày · duyệt chưa chi &gt; ${CONFIG.choChiToiDaNgay} ngày. Chỉnh trong <code>CONFIG</code>.`;
+}
+
+function kpi(lbl, val, unit, note, bar) {
+  return `<div class="card kpi"><div class="lbl">${lbl}</div><div class="val">${val}${unit ? ` <small>${unit}</small>` : ''}</div><div class="note">${note}</div>${bar || ''}</div>`;
+}
+function renderKPIs() {
+  const s = STATE.stats, T = s.total.amount || 1;
+  const bar = `<div class="bar">${SERIES.map(([k, n, c]) => { const v = k === 'paid' ? s.paid.amount : k === 'approved' ? s.approved.amount : s.entered.amount; return `<span style="width:${v / T * 100}%;background:${c}" data-tip="${n}: ${fmtMoney(v)} đ (${(v / T * 100).toFixed(1)}%)"></span>`; }).join('')}</div>`;
+  const nCrit = STATE.issues.filter(i => i.sev === 'critical').length;
+  const recErr = STATE.recs.filter(r => r._issues.some(i => i.sev !== 'info' && i.sev !== 'warning')).length;
+  $('kpis').innerHTML = [
+    kpi('① Tổng đề nghị', fmtMoneyShort(s.total.amount), 'đ', `${s.total.count} số ĐN${s.total.negative ? ` · chưa tính ${fmtMoneyShort(s.total.negative)} đ âm` : ''}`, bar),
+    kpi('② Đã thanh toán', fmtMoneyShort(s.paid.amount), 'đ', `${s.paid.count} ĐN · ${(s.paid.amount / T * 100).toFixed(1)}% tổng số tiền · TB ${fmtMoneyShort(s.avgAmount)} đ/ĐN`),
+    kpi('③ Đã duyệt, chờ chi', fmtMoneyShort(s.approved.amount), 'đ', `${s.approved.count} ĐN · chờ lâu nhất ${Math.floor(s.approved.oldest)} ngày`),
+    kpi('④ Nhập máy, chưa chốt', s.entered.count, 'ĐN', `${s.entered.noAmount} ĐN chưa có số tiền · ${fmtMoney(s.entered.amount)} đ đã nhập`),
+    kpi('⑤ Thời gian đề nghị → chi tiền', s.leadPay.med != null ? s.leadPay.med.toFixed(1) : '–', 'ngày', `Trung vị trên ${s.leadPay.n} ĐN có ngày TT · TB ${s.leadPay.avg?.toFixed(1)} · dài nhất ${s.leadPay.max.toFixed(0)} ngày`),
+    kpi('⑥ Đề nghị → duyệt', s.leadApprove.med != null ? s.leadApprove.med.toFixed(1) : '–', 'ngày', `Trung vị trên ${s.leadApprove.n} ĐN đã duyệt`),
+    kpi('⑦ Độ trễ lập đề nghị', s.lagReq.med != null ? Math.round(s.lagReq.med) : '–', 'ngày', `Trung vị từ cuối kỳ đến ngày đề nghị · ${s.lagReq.over1y} ĐN trễ &gt; 1 năm`),
+    kpi('⑧ Số cont ước tính', Math.round(s.cont.total).toLocaleString('vi-VN'), 'cont', `Đã chi ~${Math.round(s.cont.paid).toLocaleString('vi-VN')} cont · = số tiền ÷ đơn giá tuyến`),
+    kpi('⑨ Hoàn ứng', fmtMoneyShort(s.hoanUng.amount), 'đ', `${s.hoanUng.count} ĐN có hoàn ứng tạm ứng`),
+    kpi('⑩ Chất lượng dữ liệu', `${recErr}/${s.total.count}`, 'ĐN lỗi', `${nCrit} lỗi nghiêm trọng · ${STATE.issues.length} phát hiện tổng cộng`),
+  ].join('');
+}
+
+function legend(id) { $(id).innerHTML = SERIES.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join(''); }
+function hbars(el, groups, nameOf = g => g.key) {
+  const max = Math.max(...groups.map(g => g.amount), 1);
+  $(el).innerHTML = groups.map(g => `<div class="hbar"><div class="name" title="${esc(nameOf(g))}">${esc(nameOf(g))}</div><div class="track">${
+    SERIES.filter(([k]) => g[k] > 0).map(([k, n, c]) => `<span style="width:${g[k] / max * 100}%;background:${c}" data-tip="<b>${esc(nameOf(g))}</b><br>${n}: ${fmtMoney(g[k])} đ"></span>`).join('')
+  }</div><div class="num" data-tip="${g.count} ĐN · ${fmtMoney(g.amount)} đ">${fmtMoneyShort(g.amount)}</div></div>`).join('');
+}
+function renderCharts() {
+  const s = STATE.stats;
+  legend('lg1'); legend('lg2'); legend('lg3');
+  hbars('chManifest', s.byManifest);
+  hbars('chNV', s.byNV, g => `${g.key} (${g.count})`);
+  const ys = s.byPeriodYear, maxY = Math.max(...ys.map(g => g.amount), 1);
+  $('chYear').innerHTML = `<div class="vbars">${ys.map(g => `<div class="col" data-tip="<b>Kỳ ${esc(g.key)}</b><br>${g.count} ĐN · ${fmtMoney(g.amount)} đ<br>${SERIES.map(([k, n]) => `${n}: ${fmtMoney(g[k])}`).join('<br>')}">${
+    [...SERIES].reverse().filter(([k]) => g[k] > 0).map(([k, , c]) => `<span style="height:${g[k] / maxY * 100}%;background:${c}"></span>`).reverse().join('')
+  }<div class="top" style="bottom:${g.amount / maxY * 100}%;top:auto;transform:none;margin-bottom:4px">${g.count} ĐN</div></div>`).join('')}</div>
+  <div class="vlabels">${ys.map(g => `<div>${esc(g.key)}</div>`).join('')}</div>`;
+  // lỗi theo quy tắc
+  const byRule = ruleSummary();
+  const maxR = Math.max(...byRule.map(r => r.n), 1);
+  const colorOf = { critical: 'var(--crit)', serious: 'var(--ser)', warning: 'var(--warn)', info: 'var(--info)' };
+  $('chErr').innerHTML = byRule.map(r => `<div class="hbar" style="cursor:pointer" onclick="pickRule('${esc(r.rule)}')"><div class="name">${SEV[r.sev].icon} ${esc(r.rule)}</div><div class="track"><span style="width:${r.n / maxR * 100}%;background:${colorOf[r.sev]};border-radius:0 4px 4px 0" data-tip="${SEV[r.sev].label}: ${r.n} phát hiện — bấm để xem"></span></div><div class="num">${r.n}</div></div>`).join('');
+}
+
+function ruleSummary() {
+  const m = {};
+  STATE.issues.forEach(i => { (m[i.rule] ||= { rule: i.rule, sev: i.sev, n: 0 }).n++; });
+  return Object.values(m).sort((a, b) => SEV[a.sev].rank - SEV[b.sev].rank || b.n - a.n);
+}
+function renderRules() {
+  $('ruleCards').innerHTML = ruleSummary().map(r => `<div class="card rule ${STATE.ruleFilter === r.rule ? 'on' : ''}" onclick="pickRule('${esc(r.rule)}')"><div><span class="sev sev-${r.sev}">${SEV[r.sev].icon} ${SEV[r.sev].label}</span><div style="margin-top:6px">${esc(r.rule)}</div></div><b>${r.n}</b></div>`).join('');
+}
+function pickRule(rule) { STATE.ruleFilter = STATE.ruleFilter === rule ? '' : rule; showTab('errors'); renderRules(); renderErrors(); }
+$('clearRule').onclick = () => { STATE.ruleFilter = ''; $('fSev').value = ''; renderRules(); renderErrors(); };
+$('fSev').onchange = renderErrors;
+
+function filteredIssues() {
+  return STATE.issues.filter(i => (!STATE.ruleFilter || i.rule === STATE.ruleFilter) && (!$('fSev').value || i.sev === $('fSev').value));
+}
+function renderErrors() {
+  const list = filteredIssues();
+  $('errTitle').textContent = `Chi tiết lỗi (${list.length})${STATE.ruleFilter ? ' — ' + STATE.ruleFilter : ''}`;
+  $('tblErr').innerHTML = `<thead><tr><th>Mức độ</th><th>Quy tắc</th><th class="num">Số ĐN</th><th>Tuyến</th><th>Trạng thái</th><th class="num">Số tiền</th><th>NV nhập</th><th>Mô tả</th></tr></thead><tbody>${
+    list.map(i => { const r = i.rec || {}; return `<tr><td><span class="sev sev-${i.sev}">${SEV[i.sev].icon} ${SEV[i.sev].label}</span></td><td>${esc(i.rule)}</td><td class="num">${r.soDN ?? '—'}</td><td>${esc(r.manifest ?? '')}</td><td>${r.status ? `<span class="st ${STATUS_CLS[r.status] || 'st-entr'}">${esc(r.status)}</span>` : ''}</td><td class="num ${r.soTien < 0 ? 'neg' : ''}">${fmtMoney(r.soTien)}</td><td>${esc(r.nv ?? '')}</td><td class="wrap">${esc(i.msg)}</td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">Không có lỗi phù hợp bộ lọc 🎉</td></tr>'
+  }</tbody>`;
+}
+
+// ---------- Danh sách ----------
+const COLS = [
+  ['soDN', 'Số ĐN', 'num'], ['manifest', 'Tuyến'], ['status', 'Tình trạng'], ['ngayDN', 'Ngày đề nghị', 'date'],
+  ['ngayChot', 'Ngày chốt', 'date'], ['ngayDuyet', 'Ngày duyệt', 'date'], ['ngayTT', 'Ngày TT', 'date'],
+  ['soTien', 'Số tiền', 'num'], ['ky', 'Kỳ (từ – đến)'], ['hoanUng', 'Hoàn ứng', 'num'], ['msLoai', 'MS loại', 'num'],
+  ['nv', 'NV nhập'], ['_n', 'Lỗi', 'num'],
+];
+['q', 'fStatus', 'fMan', 'fNV', 'fErr'].forEach(id => $(id).addEventListener('input', renderList));
+function renderList() {
+  const q = $('q').value.trim().toLowerCase();
+  let rows = STATE.recs.filter(r =>
+    (!$('fStatus').value || r.status === $('fStatus').value) && (!$('fMan').value || r.manifest === $('fMan').value) &&
+    (!$('fNV').value || r.nv === $('fNV').value) && (!$('fErr').checked || r._issues.length) &&
+    (!q || [r.soDN, r.manifest, r.nv, r.ghiChu, r.status].join(' ').toLowerCase().includes(q)));
+  const { k, d } = STATE.sortList;
+  const val = r => k === 'ky' ? r.tuNgay : k === '_n' ? r._issues.length : r[k];
+  rows.sort((a, b) => { const x = val(a), y = val(b); if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * d; });
+  const sumAmt = rows.reduce((s, r) => s + (r.soTien || 0), 0);
+  $('listCount').textContent = `${rows.length} dòng · tổng ${fmtMoney(sumAmt)} đ`;
+  $('tblList').innerHTML = `<thead><tr>${COLS.map(([c, l, t]) => `<th class="${t === 'num' ? 'num' : ''}" data-k="${c}">${l}${k === c ? (d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>${
+    rows.map(r => `<tr class="${r._worst && r._worst !== 'info' ? 'err-' + r._worst : ''}">${COLS.map(([c, , t]) => {
+      if (c === 'status') return `<td><span class="st ${STATUS_CLS[r.status] || 'st-entr'}">${esc(r.status)}</span></td>`;
+      if (c === 'ky') return `<td>${r.tuNgay || r.denNgay ? `${fmtDate(r.tuNgay) || '?'} – ${fmtDate(r.denNgay) || '?'}` : '<span class="empty">trống</span>'}</td>`;
+      if (c === '_n') return `<td class="num">${r._issues.length ? `<span class="sev sev-${r._worst}" data-tip="${esc(r._issues.map(i => '• ' + i.msg).join('<br>'))}">${r._issues.length}</span>` : ''}</td>`;
+      if (t === 'date') return `<td>${fmtDateTime(r[c])}</td>`;
+      if (c === 'soTien' || c === 'hoanUng') return `<td class="num ${r[c] < 0 ? 'neg' : ''}">${r[c] ? fmtMoney(r[c]) : ''}</td>`;
+      return `<td class="${t === 'num' ? 'num' : ''}">${esc(r[c] ?? '')}</td>`;
+    }).join('')}</tr>`).join('')
+  }</tbody>`;
+  $('tblList').querySelectorAll('th').forEach(th => th.onclick = () => { const kk = th.dataset.k; STATE.sortList = { k: kk, d: STATE.sortList.k === kk ? -STATE.sortList.d : 1 }; renderList(); });
+}
+
+// ---------- Xuất CSV ----------
+$('btnExport').onclick = () => {
+  const head = ['Mức độ', 'Quy tắc', 'Số ĐN', 'Tuyến', 'Trạng thái', 'Số tiền', 'NV nhập liệu', 'Mô tả'];
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [head.map(q).join(',')].concat(STATE.issues.map(i => { const r = i.rec || {}; return [SEV[i.sev].label, i.rule, r.soDN, r.manifest, r.status, r.soTien, r.nv, i.msg].map(q).join(','); }));
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'loi-du-lieu-thanh-toan.csv' });
+  a.click(); URL.revokeObjectURL(a.href);
+};
+
+loadCurrent();
+</script>
+</body>
+</html>
